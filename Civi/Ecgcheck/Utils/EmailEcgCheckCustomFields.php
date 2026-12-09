@@ -52,18 +52,7 @@ class EmailEcgCheckCustomFields {
   }
 
   public static function updateLastCheckDateToEmails($emailIds) {
-    if (empty($emailIds)) {
-      return;
-    }
-
-    $valuesSql = ' (' . implode(', NOW()), (', $emailIds) . ', NOW()) ';
-    $query = '
-        INSERT INTO ' . EmailEcgCheckCustomFields::TABLE_NAME . ' (entity_id, last_check)
-        VALUES ' . $valuesSql . '
-        ON DUPLICATE KEY UPDATE last_check = VALUES(last_check);
-    ';
-
-    CRM_Core_DAO::executeQuery($query, []);
+    self::writeColumn($emailIds, 'last_check', 'NOW()');
   }
 
   public static function markAsListedEmails($emailIds) {
@@ -83,20 +72,28 @@ class EmailEcgCheckCustomFields {
   }
 
   public static function setEmailStatusToEmails($emailIds, $statusId) {
-    if (empty($emailIds) || empty($statusId)) {
+    if (empty($statusId)) {
       return;
     }
+    self::writeColumn($emailIds, 'status', (string) (int) $statusId);
+  }
 
-    $valuesSql = ' (' . implode(', %1), (', $emailIds) . ', %1) ';
-    $query = '
-        INSERT INTO ' . EmailEcgCheckCustomFields::TABLE_NAME . ' (entity_id, status)
-        VALUES ' . $valuesSql . '
-        ON DUPLICATE KEY UPDATE status = VALUES(status);
-    ';
-
-    CRM_Core_DAO::executeQuery($query, [
-      1 => [$statusId, 'String'],
-    ]);
+  /**
+   * Sets a column of the check rows of existing emails, creating missing rows.
+   *
+   * INSERT ... SELECT, unlike a multi-row INSERT ... VALUES, doesn't use up an
+   * auto-increment ID for every row that already exists.
+   */
+  private static function writeColumn(array $emailIds, string $column, string $valueSql): void {
+    if (empty($emailIds)) {
+      return;
+    }
+    $ids = implode(',', array_map('intval', $emailIds));
+    CRM_Core_DAO::executeQuery('
+      INSERT INTO ' . self::TABLE_NAME . " (entity_id, $column)
+      SELECT id, $valueSql FROM civicrm_email WHERE id IN ($ids)
+      ON DUPLICATE KEY UPDATE $column = VALUES($column)
+    ");
   }
 
 }

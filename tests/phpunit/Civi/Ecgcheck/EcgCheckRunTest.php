@@ -178,6 +178,25 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     ], $this->getRequestedEmailIds());
   }
 
+  /**
+   * Updating rows of the check table doesn't use up its auto-increment IDs
+   * (an int column, and every email is written about once a day).
+   */
+  public function testUpdatesKeepAutoIncrement(): void {
+    $emails = [];
+    for ($i = 0; $i < 20; $i++) {
+      $emailId = $this->createEmail("email$i@example.org");
+      $this->setCheckRow($emailId, self::NOT_LISTED, 'NOW() - INTERVAL 7 HOUR');
+      $emails[] = "email$i@example.org";
+    }
+    $this->mockApi([$this->listedResponse(array_slice($emails, 0, 10))]);
+    $before = $this->getAutoIncrement();
+
+    $this->runCheck();
+
+    $this->assertLessThan(20, $this->getAutoIncrement() - $before);
+  }
+
   public function batchSizeProvider(): array {
     return [
       'API batch size setting' => [NULL, [2, 1]],
@@ -279,6 +298,12 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     ]);
     $this->assertStringStartsWith('Finished execution of run_ecg_check_api_job with result: Success', $log);
     $this->assertStringContainsString("Mark as listed email ids:$emailId", $log);
+  }
+
+  private function getAutoIncrement(): int {
+    return (int) CRM_Core_DAO::singleValueQuery('SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %1', [
+      1 => [self::TABLE, 'String'],
+    ]);
   }
 
   private function runCheck(?int $apiBatchSize = NULL): \Civi\Api4\Generic\Result {
