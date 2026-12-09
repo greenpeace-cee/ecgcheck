@@ -30,5 +30,4 @@ function ecgcheck_civicrm_navigationMenu(&$menu) {
     'icon' => 'crm-i fa-envelope',
   ]);
 
-  _ecgcheck_civix_navigationMenu($menu);
 }
