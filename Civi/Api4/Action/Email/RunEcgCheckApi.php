@@ -7,6 +7,9 @@ use Civi\Api4\Generic\Result;
 use Civi\Ecgcheck\Utils\EcgcheckSettings;
 use Civi\Ecgcheck\Utils\EmailEcgCheckCustomFields;
 use CRM_Core_DAO;
+use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\GuzzleException;
 
 /**
  * Email.runEcgCheckApi action
@@ -17,11 +20,20 @@ use CRM_Core_DAO;
  */
 class RunEcgCheckApi extends AbstractAction {
 
+  private const API_URL = 'https://ecg.rtr.at/dev/api/v1/emails/check/batch';
+
   /**
    * @var int|null
    */
   protected ?int $apiBatchSize = null;
   private $logs = [];
+
+  /**
+   * Sets the Guzzle client used to call the ECG API (for tests).
+   */
+  public static function setHttpClient(?ClientInterface $client): void {
+    \Civi::$statics[__CLASS__]['httpClient'] = $client;
+  }
 
   public function _run(Result $result) {
     $this->apiBatchSize = (!empty($this->apiBatchSize) ? $this->apiBatchSize : EcgcheckSettings::getApiBatchSize());
@@ -90,27 +102,28 @@ class RunEcgCheckApi extends AbstractAction {
   private function callApi($emails) {
     $apiCallBody = $this->prepareApiCallBody($emails);
     $allEmailIds = array_column($emails, 'id');
-    $curl = curl_init();
+    $client = \Civi::$statics[__CLASS__]['httpClient'] ?? new Client();
 
-    curl_setopt_array($curl, [
-      CURLOPT_URL => 'https://ecg.rtr.at/dev/api/v1/emails/check/batch?X-API-KEY',
-      CURLOPT_RETURNTRANSFER => true,
-      CURLOPT_ENCODING => '',
-      CURLOPT_MAXREDIRS => 10,
-      CURLOPT_TIMEOUT => EcgcheckSettings::getApiTimeOut(),
-      CURLOPT_FOLLOWLOCATION => true,
-      CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-      CURLOPT_CUSTOMREQUEST => 'POST',
-      CURLOPT_POSTFIELDS => $apiCallBody,
-      CURLOPT_HTTPHEADER => [
-        'X-API-KEY: ' . EcgcheckSettings::getApiKey(),
-        'Content-Type: application/json'
-      ],
-    ]);
+    try {
+      $response = (string) $client->request('POST', self::API_URL, [
+        'body' => $apiCallBody,
+        'headers' => [
+          'X-API-KEY' => EcgcheckSettings::getApiKey(),
+          'Content-Type' => 'application/json',
+        ],
+        'timeout' => EcgcheckSettings::getApiTimeOut(),
+        'http_errors' => FALSE,
+      ])->getBody();
+    }
+    catch (GuzzleException $e) {
+      EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
+      $this->logs[] = ['Failed to call the API: ' . $e->getMessage()];
+      $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
 
-    $response = curl_exec($curl);
+      return;
+    }
+
     $apiResult = json_decode($response, true);
-    curl_close($curl);
 
     if (json_last_error() !== JSON_ERROR_NONE) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);

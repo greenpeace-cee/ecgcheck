@@ -2,11 +2,14 @@
 
 namespace Civi\Ecgcheck;
 
+use Civi\Api4\Action\Email\RunEcgCheckApi;
 use Civi\Api4\Contact;
 use Civi\Api4\Email;
 use Civi\Test\HeadlessInterface;
 use Civi\Test\TransactionalInterface;
 use CRM_Core_DAO;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,6 +38,9 @@ abstract class EcgcheckTestCase extends TestCase implements HeadlessInterface, T
 
   public function setUp(): void {
     parent::setUp();
+    // No request reaches the real ECG API: without queued responses, a request
+    // fails with "Mock queue is empty".
+    RunEcgCheckApi::setHttpClient(new Client(['handler' => new MockHandler()]));
     // Emails of the test DB count as checked now, so only the test's own
     // emails are due.
     CRM_Core_DAO::executeQuery('

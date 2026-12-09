@@ -1,0 +1,261 @@
+<?php
+
+namespace Civi\Ecgcheck;
+
+use Civi\Api4\Action\Email\RunEcgCheckApi;
+use Civi\Api4\Email;
+use Civi\Api4\Job;
+use Civi\Test\GuzzleTestTrait;
+use CRM_Core_DAO;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
+
+/**
+ * Email.runEcgCheckApi: selects due emails, checks them with the ECG API and
+ * stores the results.
+ *
+ * @group headless
+ */
+class EcgCheckRunTest extends EcgcheckTestCase {
+
+  use GuzzleTestTrait;
+
+  private const API_URL = 'https://ecg.rtr.at/dev/api/v1/emails/check/batch';
+
+  public function setUp(): void {
+    parent::setUp();
+    $settings = \Civi::settings();
+    $settings->set('ecgcheck_api_key', 'test-key');
+    $settings->set('ecgcheck_api_batch_size', 100);
+    $settings->set('ecgcheck_job_batch_size', 500);
+    $settings->set('ecgcheck_check_live_time', 6);
+  }
+
+  /**
+   * Due emails are sent as SHA-512 hashes, with the key in a header.
+   */
+  public function testRequest(): void {
+    $this->createEmail('first@example.org');
+    $this->createEmail('second@example.org');
+    $this->mockApi([$this->listedResponse([])]);
+
+    $this->runCheck();
+
+    $this->assertSame([self::API_URL], $this->getRequestUrls());
+    $request = $this->getContainer()[0]['request'];
+    $this->assertSame('POST', $request->getMethod());
+    $this->assertSame(['test-key'], $request->getHeader('X-API-KEY'));
+    $this->assertSame(['application/json'], $request->getHeader('Content-Type'));
+    $this->assertSame([
+      'emails' => [hash('sha512', 'first@example.org'), hash('sha512', 'second@example.org')],
+      'contained' => 'boolean',
+      'hashed' => 'boolean',
+    ], json_decode($this->getRequestBodies()[0], TRUE));
+    $this->assertEquals(600, $this->getContainer()[0]['options']['timeout']);
+  }
+
+  /**
+   * The response lists the listed hashes: those emails become listed, the
+   * others not listed. Every checked email gets a new last check date.
+   */
+  public function testResult(): void {
+    $listed = $this->createEmail('listed@example.org');
+    $notListed = $this->createEmail('not-listed@example.org');
+    $unchanged = $this->createEmail('unchanged@example.org');
+    $this->setCheckRow($unchanged, self::NOT_LISTED, 'NOW() - INTERVAL 7 HOUR');
+    $this->mockApi([$this->listedResponse(['listed@example.org'])]);
+    $start = CRM_Core_DAO::singleValueQuery('SELECT NOW()');
+
+    $result = $this->runCheck();
+
+    $this->assertSame(self::LISTED, $this->getCheckRow($listed)['status']);
+    $this->assertSame(self::NOT_LISTED, $this->getCheckRow($notListed)['status']);
+    $this->assertSame(self::NOT_LISTED, $this->getCheckRow($unchanged)['status']);
+    foreach ([$listed, $notListed, $unchanged] as $emailId) {
+      $this->assertGreaterThanOrEqual($start, $this->getCheckRow($emailId)['last_check']);
+    }
+    $this->assertSame([
+      'values' => [
+        'apiBatchSize' => 100,
+        'jobBatchSize' => 500,
+        'checkLiveTime' => 6,
+        'logs' => [
+          ["Mark as listed email ids:$listed"],
+          ["Mark as not listed email ids:$notListed"],
+          ["Update last check date for email ids:$listed,$notListed,$unchanged"],
+        ],
+      ],
+    ], (array) $result);
+  }
+
+  public function liveTimeProvider(): array {
+    return [
+      '6 hours' => [6, ['unchecked', 'pending', 'error', 'listed, 7 hours ago', 'not listed, 7 hours ago']],
+      '0 hours: never again' => [0, ['unchecked', 'pending', 'error']],
+    ];
+  }
+
+  /**
+   * Unchecked, pending and failed emails come first, then those whose last
+   * check is older than the recheck interval.
+   *
+   * @dataProvider liveTimeProvider
+   */
+  public function testSelection(int $hours, array $expected): void {
+    \Civi::settings()->set('ecgcheck_check_live_time', $hours);
+    $emails = [
+      'not listed, 7 hours ago' => [self::NOT_LISTED, 'NOW() - INTERVAL 7 HOUR'],
+      'listed, 7 hours ago' => [self::LISTED, 'NOW() - INTERVAL 7 HOUR'],
+      'listed, 5 hours ago' => [self::LISTED, 'NOW() - INTERVAL 5 HOUR'],
+      'not listed, 5 hours ago' => [self::NOT_LISTED, 'NOW() - INTERVAL 5 HOUR'],
+      'error' => [self::ERROR, 'NOW() - INTERVAL 1 HOUR'],
+      'pending' => [self::PENDING, 'NOW() - INTERVAL 1 HOUR'],
+      'unchecked' => [NULL, NULL],
+    ];
+    $ids = [];
+    foreach ($emails as $name => [$status, $lastCheck]) {
+      $ids[$name] = $this->createEmail(str_replace([',', ' '], ['', '-'], $name) . '@example.org');
+      if ($status === NULL) {
+        $this->deleteCheckRow($ids[$name]);
+      }
+      else {
+        $this->setCheckRow($ids[$name], $status, $lastCheck);
+      }
+    }
+    $this->mockApi([$this->listedResponse([])]);
+
+    $this->runCheck();
+
+    $this->assertSame([
+      array_map(function ($name) use ($ids) {
+        return $ids[$name];
+      }, $expected),
+    ], $this->getRequestedEmailIds());
+  }
+
+  public function batchSizeProvider(): array {
+    return [
+      'API batch size setting' => [NULL, [2, 1]],
+      'API batch size parameter' => [1, [1, 1, 1]],
+    ];
+  }
+
+  /**
+   * A run checks up to the job batch size, in requests of the API batch size.
+   *
+   * @dataProvider batchSizeProvider
+   */
+  public function testBatchSizes(?int $apiBatchSize, array $requestSizes): void {
+    \Civi::settings()->set('ecgcheck_api_batch_size', 2);
+    \Civi::settings()->set('ecgcheck_job_batch_size', 3);
+    $ids = [];
+    foreach (['a', 'b', 'c', 'd'] as $name) {
+      $ids[] = $this->createEmail("$name@example.org");
+    }
+    $this->mockApi(array_fill(0, count($requestSizes), $this->listedResponse([])));
+
+    $this->runCheck($apiBatchSize);
+
+    $this->assertSame($requestSizes, array_map('count', $this->getRequestedEmailIds()));
+    $this->assertSame(self::PENDING, $this->getCheckRow($ids[3])['status']);
+  }
+
+  public function errorProvider(): array {
+    return [
+      'no JSON' => [new Response(200, [], 'Service Unavailable')],
+      'wrong key' => [new Response(401, ['Content-Type' => 'application/json'], '{"message":"wrong-authentication-key"}')],
+      'no emails in the response' => [new Response(200, ['Content-Type' => 'application/json'], '{"error":"bad input"}')],
+      'bad request' => [new Response(400, [], '')],
+      'connection failed' => [new ConnectException('Connection refused', new Request('POST', self::API_URL))],
+    ];
+  }
+
+  /**
+   * A failed request marks its emails as errors and keeps their last check
+   * date. Later batches are still checked.
+   *
+   * @dataProvider errorProvider
+   */
+  public function testError($response): void {
+    \Civi::settings()->set('ecgcheck_api_batch_size', 1);
+    $failed = $this->createEmail('failed@example.org');
+    $this->setCheckRow($failed, self::PENDING, "'2026-01-02 03:04:05'");
+    $checked = $this->createEmail('checked@example.org');
+    $this->mockApi([$response, $this->listedResponse([])]);
+
+    $result = $this->runCheck();
+
+    $this->assertSame(['status' => self::ERROR, 'last_check' => '2026-01-02 03:04:05'], $this->getCheckRow($failed));
+    $this->assertSame(self::NOT_LISTED, $this->getCheckRow($checked)['status']);
+    $this->assertContains(["Mark as \"error\" email ids:$failed"], $result['values']['logs']);
+  }
+
+  /**
+   * The managed scheduled job runs the check.
+   */
+  public function testScheduledJob(): void {
+    $emailId = $this->createEmail('job@example.org');
+    $this->mockApi([$this->listedResponse(['job@example.org'])]);
+    $jobId = Job::get(FALSE)
+      ->addWhere('name', '=', 'run_ecg_check_api_job')
+      ->execute()
+      ->single()['id'];
+
+    (new \CRM_Core_JobManager())->executeJobById($jobId);
+
+    $this->assertSame(self::LISTED, $this->getCheckRow($emailId)['status']);
+    $log = CRM_Core_DAO::singleValueQuery('SELECT description FROM civicrm_job_log WHERE job_id = %1 ORDER BY id DESC LIMIT 1', [
+      1 => [$jobId, 'Integer'],
+    ]);
+    $this->assertStringStartsWith('Finished execution of run_ecg_check_api_job with result: Success', $log);
+  }
+
+  private function runCheck(?int $apiBatchSize = NULL): \Civi\Api4\Generic\Result {
+    $action = Email::runEcgCheckApi(FALSE);
+    if ($apiBatchSize !== NULL) {
+      $action->setApiBatchSize($apiBatchSize);
+    }
+    return $action->execute();
+  }
+
+  /**
+   * Queues the API's responses (or exceptions) and records the requests.
+   */
+  private function mockApi(array $responses): void {
+    $this->setMockHandler(new MockHandler($responses));
+    $this->setUpClientWithHistoryContainer();
+    RunEcgCheckApi::setHttpClient($this->getGuzzleClient());
+  }
+
+  /**
+   * A successful response that lists the given addresses.
+   */
+  private function listedResponse(array $emails): Response {
+    return new Response(200, ['Content-Type' => 'application/json'], json_encode([
+      'emails' => array_map(function ($email) {
+        return hash('sha512', $email);
+      }, $emails),
+    ]));
+  }
+
+  /**
+   * The email IDs of each request, from the hashes sent.
+   *
+   * @return int[][]
+   */
+  private function getRequestedEmailIds(): array {
+    $idsByHash = [];
+    $dao = CRM_Core_DAO::executeQuery('SELECT id, email FROM civicrm_email');
+    while ($dao->fetch()) {
+      $idsByHash[hash('sha512', $dao->email)] = (int) $dao->id;
+    }
+    return array_map(function ($body) use ($idsByHash) {
+      return array_map(function ($hash) use ($idsByHash) {
+        return $idsByHash[$hash];
+      }, json_decode($body, TRUE)['emails']);
+    }, $this->getRequestBodies());
+  }
+
+}
