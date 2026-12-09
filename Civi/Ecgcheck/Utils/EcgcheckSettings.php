@@ -93,7 +93,7 @@ class EcgcheckSettings {
    * @return void
    */
   private static function setSettingValue($settingName, $settingValue) {
-    if (empty($settingValue) || !in_array($settingName, EcgcheckSettings::getAvailableSettings())) {
+    if (!in_array($settingName, EcgcheckSettings::getAvailableSettings())) {
       return;
     }
 

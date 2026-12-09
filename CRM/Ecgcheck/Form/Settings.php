@@ -8,7 +8,8 @@ class CRM_Ecgcheck_Form_Settings extends CRM_Core_Form {
   public function buildQuickForm() {
     $this->add('number', 'api_batch_size', 'Api batch size', ['min' => 1], true);
     $this->add('number', 'job_batch_size', 'job batch size', ['min' => 1], true);
-    $this->add('number', 'check_live_time', 'check status again after time(hours)', [], true);
+    $this->add('number', 'check_live_time', 'check status again after time(hours)', ['min' => 0], true);
+    $this->addRule('check_live_time', E::ts('Enter a whole number of hours (0 or more).'), 'positiveInteger');
     $this->add('text', 'api_key', 'Api key', [], true);
 
     $this->addButtons([
@@ -33,7 +34,7 @@ class CRM_Ecgcheck_Form_Settings extends CRM_Core_Form {
       EcgcheckSettings::setApiKey($values['api_key']);
     }
 
-    if (!empty($values['check_live_time'])) {
+    if (isset($values['check_live_time']) && $values['check_live_time'] !== '') {
       EcgcheckSettings::setCheckLiveTime((int) $values['check_live_time']);
     }
 
