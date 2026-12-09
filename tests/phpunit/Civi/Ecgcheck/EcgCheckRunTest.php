@@ -111,6 +111,30 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   }
 
   /**
+   * An address changed while the API answers keeps its pending status: the
+   * result belongs to the old address.
+   */
+  public function testAddressChangedDuringCheck(): void {
+    $changed = $this->createEmail('old@example.org');
+    $other = $this->createEmail('other@example.org');
+    $this->mockApi([
+      function () use ($changed) {
+        Email::update(FALSE)
+          ->addWhere('id', '=', $changed)
+          ->addValue('email', 'new@example.org')
+          ->execute();
+        return $this->listedResponse(['old@example.org', 'other@example.org']);
+      },
+    ]);
+
+    $result = $this->runCheck();
+
+    $this->assertSame(['status' => self::PENDING, 'last_check' => NULL], $this->getCheckRow($changed));
+    $this->assertSame(self::LISTED, $this->getCheckRow($other)['status']);
+    $this->assertContains("Skip changed email ids:$changed", $result['values']['logs']);
+  }
+
+  /**
    * Emails without an address aren't sent.
    */
   public function testEmptyAddress(): void {

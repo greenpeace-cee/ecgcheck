@@ -180,6 +180,7 @@ class RunEcgCheckApi extends AbstractScheduledJob {
   }
 
   private function handleApiResult($apiResult, $emails) {
+    $emails = $this->skipChangedEmails($emails);
     $listedEmails = $apiResult['emails'];
     $listedEmailIds = [];
     $notListedEmailIds = [];
@@ -214,6 +215,31 @@ class RunEcgCheckApi extends AbstractScheduledJob {
 
     EmailEcgCheckCustomFields::updateLastCheckDateToEmails($allEmailIds);
     $this->logs[] = 'Update last check date for email ids:' . implode(',', $allEmailIds);
+  }
+
+  /**
+   * Leaves out emails whose address changed (or that were deleted) since they
+   * were selected: the result belongs to the old address. Changed ones are
+   * pending again.
+   */
+  private function skipChangedEmails(array $emails): array {
+    $ids = implode(',', array_map('intval', array_column($emails, 'id')));
+    $current = CRM_Core_DAO::executeQuery("SELECT id, email FROM civicrm_email WHERE id IN ($ids)")
+      ->fetchMap('id', 'email');
+    $unchanged = [];
+    $skipped = [];
+    foreach ($emails as $email) {
+      if (isset($current[$email['id']]) && mb_strtolower((string) $current[$email['id']]) === mb_strtolower((string) $email['email'])) {
+        $unchanged[] = $email;
+      }
+      else {
+        $skipped[] = $email['id'];
+      }
+    }
+    if ($skipped) {
+      $this->logs[] = 'Skip changed email ids:' . implode(',', $skipped);
+    }
+    return $unchanged;
   }
 
 }
