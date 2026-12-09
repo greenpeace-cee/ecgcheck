@@ -4,26 +4,6 @@ use CRM_Ecgcheck_ExtensionUtil as E;
 
 return [
   [
-    'name' => 'OptionValue_civicrm_email',
-    'entity' => 'OptionValue',
-    'cleanup' => 'never',
-    'update' => 'always',
-    'params' => [
-      'version' => 4,
-      'values' => [
-        'option_group_id.name' => 'cg_extend_objects',
-        'label' => E::ts('Email'),
-        'value' => 'Email',
-        'name' => 'civicrm_email',
-        'weight' => 3,
-      ],
-      'match' => [
-        'option_group_id',
-        'name',
-      ],
-    ],
-  ],
-  [
     'name' => 'CustomGroup_ecg_check',
     'entity' => 'CustomGroup',
     'cleanup' => 'never',
