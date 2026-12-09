@@ -208,12 +208,36 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   }
 
   public function errorProvider(): array {
+    $json = ['Content-Type' => 'application/json'];
     return [
-      'no JSON' => [new Response(200, [], 'Service Unavailable')],
-      'wrong key' => [new Response(401, ['Content-Type' => 'application/json'], '{"message":"wrong-authentication-key"}')],
-      'no emails in the response' => [new Response(200, ['Content-Type' => 'application/json'], '{"error":"bad input"}')],
-      'bad request' => [new Response(400, [], '')],
-      'connection failed' => [new ConnectException('Connection refused', new Request('POST', self::API_URL))],
+      'no JSON' => [
+        new Response(200, [], 'Service Unavailable'),
+        'Failed to fetch emails from API. Wrong JSON structure. Response:Service Unavailable',
+      ],
+      'wrong key' => [
+        new Response(401, $json, '{"message":"wrong-authentication-key"}'),
+        'The API answered with HTTP status 401. Response:{"message":"wrong-authentication-key"}',
+      ],
+      'bad request' => [
+        new Response(400, [], ''),
+        'The API answered with HTTP status 400. Response:',
+      ],
+      'server error with a result' => [
+        new Response(500, $json, '{"emails":[]}'),
+        'The API answered with HTTP status 500. Response:{"emails":[]}',
+      ],
+      'no emails in the response' => [
+        new Response(200, $json, '{"error":"bad input"}'),
+        'Failed to fetch emails from API. No "emails" list in the response. Response:{"error":"bad input"}',
+      ],
+      'emails not a list' => [
+        new Response(200, $json, '{"emails":"none"}'),
+        'Failed to fetch emails from API. No "emails" list in the response. Response:{"emails":"none"}',
+      ],
+      'connection failed' => [
+        new ConnectException('Connection refused', new Request('POST', self::API_URL)),
+        'Failed to call the API: Connection refused',
+      ],
     ];
   }
 
@@ -223,7 +247,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
    *
    * @dataProvider errorProvider
    */
-  public function testError($response): void {
+  public function testError($response, string $message): void {
     \Civi::settings()->set('ecgcheck_api_batch_size', 1);
     $failed = $this->createEmail('failed@example.org');
     $this->setCheckRow($failed, self::PENDING, "'2026-01-02 03:04:05'");
@@ -234,7 +258,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
 
     $this->assertSame(['status' => self::ERROR, 'last_check' => '2026-01-02 03:04:05'], $this->getCheckRow($failed));
     $this->assertSame(self::NOT_LISTED, $this->getCheckRow($checked)['status']);
-    $this->assertContains(["Mark as \"error\" email ids:$failed"], $result['values']['logs']);
+    $this->assertSame([[$message], ["Mark as \"error\" email ids:$failed"]], array_slice($result['values']['logs'], 0, 2));
   }
 
   /**

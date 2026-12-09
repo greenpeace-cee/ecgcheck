@@ -110,7 +110,7 @@ class RunEcgCheckApi extends AbstractAction {
     $client = \Civi::$statics[__CLASS__]['httpClient'] ?? new Client();
 
     try {
-      $response = (string) $client->request('POST', self::API_URL, [
+      $response = $client->request('POST', self::API_URL, [
         'body' => $apiCallBody,
         'headers' => [
           'X-API-KEY' => EcgcheckSettings::getApiKey(),
@@ -118,7 +118,7 @@ class RunEcgCheckApi extends AbstractAction {
         ],
         'timeout' => EcgcheckSettings::getApiTimeOut(),
         'http_errors' => FALSE,
-      ])->getBody();
+      ]);
     }
     catch (GuzzleException $e) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
@@ -128,11 +128,22 @@ class RunEcgCheckApi extends AbstractAction {
       return;
     }
 
-    $apiResult = json_decode($response, true);
+    $status = $response->getStatusCode();
+    $body = (string) $response->getBody();
+
+    if ($status !== 200) {
+      EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
+      $this->logs[] = ['The API answered with HTTP status ' . $status . '. Response:' . $body];
+      $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
+
+      return;
+    }
+
+    $apiResult = json_decode($body, true);
 
     if (json_last_error() !== JSON_ERROR_NONE) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['Failed to fetch emails from API. Wrong JSON structure. Response:' . $response];
+      $this->logs[] = ['Failed to fetch emails from API. Wrong JSON structure. Response:' . $body];
       $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
 
       return;
@@ -140,15 +151,15 @@ class RunEcgCheckApi extends AbstractAction {
 
     if (isset($apiResult['message']) && $apiResult['message'] == 'wrong-authentication-key') {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['Failed to auth at API. Wrong-authentication-key. Response:' . $response];
+      $this->logs[] = ['Failed to auth at API. Wrong-authentication-key. Response:' . $body];
       $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
 
       return;
     }
 
-    if (!isset($apiResult['emails'])) {
+    if (!isset($apiResult['emails']) || !is_array($apiResult['emails'])) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['Failed to fetch emails from API. Cannot find "email" field. Response:' . $response];
+      $this->logs[] = ['Failed to fetch emails from API. No "emails" list in the response. Response:' . $body];
       $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
 
       return;
