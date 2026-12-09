@@ -7,7 +7,7 @@ return [
     'name' => 'CustomGroup_ecg_check',
     'entity' => 'CustomGroup',
     'cleanup' => 'never',
-    'update' => 'always',
+    'update' => 'unmodified',
     'params' => [
       'version' => 4,
       'values' => [
@@ -19,7 +19,6 @@ return [
         'help_post' => '',
         'weight' => 47,
         'collapse_adv_display' => TRUE,
-        'created_date' => '2024-09-30 12:51:36',
         'is_public' => FALSE,
         'table_name' => 'civicrm_value_ecg_check',
         'icon' => '',
@@ -132,7 +131,7 @@ return [
     'name' => 'CustomGroup_ecg_check_CustomField_status',
     'entity' => 'CustomField',
     'cleanup' => 'never',
-    'update' => 'always',
+    'update' => 'unmodified',
     'params' => [
       'version' => 4,
       'values' => [
@@ -158,7 +157,7 @@ return [
     'name' => 'CustomGroup_ecg_check_CustomField_last_check',
     'entity' => 'CustomField',
     'cleanup' => 'never',
-    'update' => 'always',
+    'update' => 'unmodified',
     'params' => [
       'version' => 4,
       'values' => [
