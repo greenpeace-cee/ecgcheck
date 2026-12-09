@@ -149,14 +149,6 @@ class RunEcgCheckApi extends AbstractAction {
       return;
     }
 
-    if (isset($apiResult['message']) && $apiResult['message'] == 'wrong-authentication-key') {
-      EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['Failed to auth at API. Wrong-authentication-key. Response:' . $body];
-      $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
-
-      return;
-    }
-
     if (!isset($apiResult['emails']) || !is_array($apiResult['emails'])) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
       $this->logs[] = ['Failed to fetch emails from API. No "emails" list in the response. Response:' . $body];
