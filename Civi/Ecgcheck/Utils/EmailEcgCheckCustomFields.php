@@ -6,9 +6,6 @@ use CRM_Core_DAO;
 
 class EmailEcgCheckCustomFields {
 
-  const CUSTOM_GROUP = 'ecg_check';
-  const CUSTOM_FIELD_LAST_CHECK = 'last_check';
-  const CUSTOM_FIELD_STATUS = 'status';
   const TABLE_NAME = 'civicrm_value_ecg_check';
 
   public static function updateLastCheckDateToEmails($emailIds) {
