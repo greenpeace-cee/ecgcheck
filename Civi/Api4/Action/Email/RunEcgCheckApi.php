@@ -26,7 +26,7 @@ class RunEcgCheckApi extends AbstractScheduledJob {
    *
    * @var int|null
    */
-  protected ?int $apiBatchSize = null;
+  protected ?int $apiBatchSize = NULL;
   private $logs = [];
 
   /**
@@ -145,7 +145,7 @@ class RunEcgCheckApi extends AbstractScheduledJob {
       return;
     }
 
-    $apiResult = json_decode($body, true);
+    $apiResult = json_decode($body, TRUE);
 
     if (json_last_error() !== JSON_ERROR_NONE) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
@@ -194,7 +194,8 @@ class RunEcgCheckApi extends AbstractScheduledJob {
         if ((int) $email['statusId'] !== $listedStatusId) {
           $listedEmailIds[] = $email['id'];
         }
-      } else {
+      }
+      else {
         if ((int) $email['statusId'] !== $notListedStatusId) {
           $notListedEmailIds[] = $email['id'];
         }

@@ -24,7 +24,7 @@ class HideEcgCustomGroup extends AutoSubscriber {
 
     if (!in_array(get_class($event->page), [
       CRM_Contact_Page_View_Summary::class,
-      CRM_Contact_Page_Inline_Email::class
+      CRM_Contact_Page_Inline_Email::class,
     ])) {
       return;
     }
@@ -50,7 +50,7 @@ class HideEcgCustomGroup extends AutoSubscriber {
       ->execute()
       ->first();
 
-    return empty($customGroup['id']) ? null : $customGroup['id'];
+    return empty($customGroup['id']) ? NULL : $customGroup['id'];
   }
 
 }

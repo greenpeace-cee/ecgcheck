@@ -32,6 +32,7 @@ class EcgcheckSettings {
   public static function getPendingStatusId(): int {
     return self::getStatusId('pending');
   }
+
   public static function getListedStatusId(): int {
     return self::getStatusId('listed');
   }
