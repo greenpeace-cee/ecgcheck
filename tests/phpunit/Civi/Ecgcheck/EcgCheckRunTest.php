@@ -82,17 +82,15 @@ class EcgCheckRunTest extends EcgcheckTestCase {
       $this->assertGreaterThanOrEqual($start, $this->getCheckRow($emailId)['last_check']);
     }
     $this->assertSame([
-      'values' => [
-        'apiBatchSize' => 100,
-        'jobBatchSize' => 500,
-        'checkLiveTime' => 6,
-        'logs' => [
-          ["Mark as listed email ids:$listed"],
-          ["Mark as not listed email ids:$notListed"],
-          ["Update last check date for email ids:$listed,$notListed,$unchanged"],
-        ],
+      'apiBatchSize' => 100,
+      'jobBatchSize' => 500,
+      'checkLiveTime' => 6,
+      'logs' => [
+        "Mark as listed email ids:$listed",
+        "Mark as not listed email ids:$notListed",
+        "Update last check date for email ids:$listed,$notListed,$unchanged",
       ],
-    ], (array) $result);
+    ], $result['values']);
   }
 
   /**
@@ -258,11 +256,11 @@ class EcgCheckRunTest extends EcgcheckTestCase {
 
     $this->assertSame(['status' => self::ERROR, 'last_check' => '2026-01-02 03:04:05'], $this->getCheckRow($failed));
     $this->assertSame(self::NOT_LISTED, $this->getCheckRow($checked)['status']);
-    $this->assertSame([[$message], ["Mark as \"error\" email ids:$failed"]], array_slice($result['values']['logs'], 0, 2));
+    $this->assertSame([$message, "Mark as \"error\" email ids:$failed"], array_slice($result['values']['logs'], 0, 2));
   }
 
   /**
-   * The managed scheduled job runs the check.
+   * The managed scheduled job runs the check; its log shows the summary.
    */
   public function testScheduledJob(): void {
     $emailId = $this->createEmail('job@example.org');
@@ -279,6 +277,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
       1 => [$jobId, 'Integer'],
     ]);
     $this->assertStringStartsWith('Finished execution of run_ecg_check_api_job with result: Success', $log);
+    $this->assertStringContainsString("Mark as listed email ids:$emailId", $log);
   }
 
   private function runCheck(?int $apiBatchSize = NULL): \Civi\Api4\Generic\Result {

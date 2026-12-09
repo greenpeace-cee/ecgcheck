@@ -2,7 +2,7 @@
 
 namespace Civi\Api4\Action\Email;
 
-use Civi\Api4\Generic\AbstractAction;
+use Civi\Api4\Generic\AbstractScheduledJob;
 use Civi\Api4\Generic\Result;
 use Civi\Ecgcheck\Utils\EcgcheckSettings;
 use Civi\Ecgcheck\Utils\EmailEcgCheckCustomFields;
@@ -12,17 +12,18 @@ use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 
 /**
- * Email.runEcgCheckApi action
- * Run ECG Check Api
+ * Checks due emails against the ECG list and stores the results.
  *
- * @method $this setApiBatchSize(int $cid) Set Api Batch Size
- * @method int getApiBatchSize() Get Api Batch Size
+ * @method $this setApiBatchSize(int $apiBatchSize)
+ * @method int|null getApiBatchSize()
  */
-class RunEcgCheckApi extends AbstractAction {
+class RunEcgCheckApi extends AbstractScheduledJob {
 
   private const API_URL = 'https://ecg.rtr.at/dev/api/v1/emails/check/batch';
 
   /**
+   * Emails per API request (default: the ecgcheck_api_batch_size setting).
+   *
    * @var int|null
    */
   protected ?int $apiBatchSize = null;
@@ -45,14 +46,15 @@ class RunEcgCheckApi extends AbstractAction {
     }
 
     if (empty($emails)) {
-      $this->logs[] = ['No emails found in todo.',];
+      $this->logs[] = 'No emails found in todo.';
     }
 
+    // The scheduled job log shows only the result's "values".
     $result['values'] = [
       'apiBatchSize' => $this->apiBatchSize,
       'jobBatchSize' => EcgcheckSettings::getJobBatchSize(),
       'checkLiveTime' => EcgcheckSettings::getCheckLiveTime(),
-      'logs' => $this->logs
+      'logs' => $this->logs,
     ];
   }
 
@@ -122,8 +124,8 @@ class RunEcgCheckApi extends AbstractAction {
     }
     catch (GuzzleException $e) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['Failed to call the API: ' . $e->getMessage()];
-      $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
+      $this->logs[] = 'Failed to call the API: ' . $e->getMessage();
+      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
 
       return;
     }
@@ -133,8 +135,8 @@ class RunEcgCheckApi extends AbstractAction {
 
     if ($status !== 200) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['The API answered with HTTP status ' . $status . '. Response:' . $body];
-      $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
+      $this->logs[] = 'The API answered with HTTP status ' . $status . '. Response:' . $body;
+      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
 
       return;
     }
@@ -143,16 +145,16 @@ class RunEcgCheckApi extends AbstractAction {
 
     if (json_last_error() !== JSON_ERROR_NONE) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['Failed to fetch emails from API. Wrong JSON structure. Response:' . $body];
-      $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
+      $this->logs[] = 'Failed to fetch emails from API. Wrong JSON structure. Response:' . $body;
+      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
 
       return;
     }
 
     if (!isset($apiResult['emails']) || !is_array($apiResult['emails'])) {
       EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = ['Failed to fetch emails from API. No "emails" list in the response. Response:' . $body];
-      $this->logs[] = ['Mark as "error" email ids:' . implode(',', $allEmailIds)];
+      $this->logs[] = 'Failed to fetch emails from API. No "emails" list in the response. Response:' . $body;
+      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
 
       return;
     }
@@ -197,16 +199,16 @@ class RunEcgCheckApi extends AbstractAction {
 
     if (!empty($listedEmailIds)) {
       EmailEcgCheckCustomFields::markAsListedEmails($listedEmailIds);
-      $this->logs[] = ['Mark as listed email ids:' . implode(',', $listedEmailIds)];
+      $this->logs[] = 'Mark as listed email ids:' . implode(',', $listedEmailIds);
     }
 
     if (!empty($notListedEmailIds)) {
       EmailEcgCheckCustomFields::markAsNotListedEmails($notListedEmailIds);
-      $this->logs[] = ['Mark as not listed email ids:' . implode(',', $notListedEmailIds)];
+      $this->logs[] = 'Mark as not listed email ids:' . implode(',', $notListedEmailIds);
     }
 
     EmailEcgCheckCustomFields::updateLastCheckDateToEmails($allEmailIds);
-    $this->logs[] = ['Update last check date for email ids:' . implode(',', $allEmailIds)];
+    $this->logs[] = 'Update last check date for email ids:' . implode(',', $allEmailIds);
   }
 
 }
