@@ -38,6 +38,17 @@ class DashboardTest extends EcgcheckTestCase {
     $this->assertStringContainsString('secret-key', $html);
   }
 
+  public function testDashboardWithoutEmails(): void {
+    CRM_Core_DAO::executeQuery('DELETE FROM civicrm_email');
+    $this->loginWithPermissions(['access CiviCRM', 'administer CiviCRM']);
+
+    $html = $this->renderPage(self::DASHBOARD);
+
+    foreach (['listed', 'pending', 'error', 'not_listed', 'is_null'] as $status) {
+      $this->assertMatchesRegularExpression("#<td>$status</td>\\s*<td><b>0</b> of 0</td>\\s*<td>0%</td>#", $html);
+    }
+  }
+
   /**
    * Pages and menu item need "administer CiviCRM".
    */

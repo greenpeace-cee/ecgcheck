@@ -44,7 +44,7 @@ class EmailEcgCheckCustomFields {
     }
 
     foreach ($statisticData as $key => $statisticItem) {
-      $statisticData[$key]['percent'] = round($statisticItem['count'] * 100 / $allEmailsCount, 3);
+      $statisticData[$key]['percent'] = $allEmailsCount ? round($statisticItem['count'] * 100 / $allEmailsCount, 3) : 0;
       $statisticData[$key]['allEmailsCount'] = $allEmailsCount;
     }
 
