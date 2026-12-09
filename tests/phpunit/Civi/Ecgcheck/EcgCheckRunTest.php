@@ -135,22 +135,22 @@ class EcgCheckRunTest extends EcgcheckTestCase {
 
   public function liveTimeProvider(): array {
     return [
-      '6 hours' => [6, ['unchecked', 'pending', 'error', 'listed, 7 hours ago', 'not listed, 7 hours ago']],
+      '6 hours' => [6, ['unchecked', 'pending', 'error', 'not listed, 8 hours ago', 'listed, 7 hours ago']],
       '0 hours: never again' => [0, ['unchecked', 'pending', 'error']],
     ];
   }
 
   /**
    * Unchecked, pending and failed emails come first, then those whose last
-   * check is older than the recheck interval.
+   * check is older than the recheck interval, oldest first.
    *
    * @dataProvider liveTimeProvider
    */
   public function testSelection(int $hours, array $expected): void {
     \Civi::settings()->set('ecgcheck_check_live_time', $hours);
     $emails = [
-      'not listed, 7 hours ago' => [self::NOT_LISTED, 'NOW() - INTERVAL 7 HOUR'],
       'listed, 7 hours ago' => [self::LISTED, 'NOW() - INTERVAL 7 HOUR'],
+      'not listed, 8 hours ago' => [self::NOT_LISTED, 'NOW() - INTERVAL 8 HOUR'],
       'listed, 5 hours ago' => [self::LISTED, 'NOW() - INTERVAL 5 HOUR'],
       'not listed, 5 hours ago' => [self::NOT_LISTED, 'NOW() - INTERVAL 5 HOUR'],
       'error' => [self::ERROR, 'NOW() - INTERVAL 1 HOUR'],
@@ -250,6 +250,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     $failed = $this->createEmail('failed@example.org');
     $this->setCheckRow($failed, self::PENDING, "'2026-01-02 03:04:05'");
     $checked = $this->createEmail('checked@example.org');
+    $this->setCheckRow($checked, self::PENDING, "'2026-01-03 03:04:05'");
     $this->mockApi([$response, $this->listedResponse([])]);
 
     $result = $this->runCheck();

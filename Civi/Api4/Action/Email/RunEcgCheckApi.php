@@ -75,7 +75,9 @@ class RunEcgCheckApi extends AbstractScheduledJob {
       $query .= ' OR ecg.last_check + INTERVAL %3 HOUR <= NOW() ';
     }
 
-    $query .= ' ORDER BY ecg.status, email.id ASC, ecg.last_check asc ';
+    // Expired emails oldest first: otherwise, when a run can't recheck all
+    // of them, the same ones would come up again every time.
+    $query .= ' ORDER BY CASE WHEN ecg.status IS NULL THEN 0 WHEN ecg.status = %1 THEN 1 WHEN ecg.status = %2 THEN 2 ELSE 3 END, ecg.last_check, email.id ';
     $query .= ' LIMIT %4 ';
 
     $dao = CRM_Core_DAO::executeQuery($query, [
