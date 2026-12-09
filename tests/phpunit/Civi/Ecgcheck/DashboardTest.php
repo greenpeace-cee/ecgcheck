@@ -6,15 +6,13 @@ use Civi\Api4\Job;
 use CRM_Core_DAO;
 
 /**
- * The dashboard page, the settings route and the navigation item.
+ * The dashboard page and its navigation item.
  *
  * @group headless
  */
 class DashboardTest extends EcgcheckTestCase {
 
   private const DASHBOARD = 'civicrm/ecgcheck/dashboard';
-
-  private const SETTINGS = 'civicrm/ecgcheck/settings';
 
   public function testDashboard(): void {
     $this->setCheckRow($this->createEmail('listed@example.org'), self::LISTED, 'NOW()');
@@ -50,7 +48,7 @@ class DashboardTest extends EcgcheckTestCase {
   }
 
   /**
-   * Pages and menu item need "administer CiviCRM".
+   * The page and its menu item need "administer CiviCRM".
    */
   public function testAdminAccess(): void {
     $items = \CRM_Core_Menu::items(TRUE);
@@ -58,26 +56,11 @@ class DashboardTest extends EcgcheckTestCase {
 
     $this->loginWithPermissions(['access CiviCRM']);
     $this->assertFalse(\CRM_Core_Permission::checkMenuItem($items[self::DASHBOARD]));
-    $this->assertFalse(\CRM_Core_Permission::checkMenuItem($items[self::SETTINGS]));
     $this->assertFalse(\CRM_Core_BAO_Navigation::checkPermission($this->findNavigationItem()));
 
     $this->loginWithPermissions(['access CiviCRM', 'administer CiviCRM']);
     $this->assertTrue(\CRM_Core_Permission::checkMenuItem($items[self::DASHBOARD]));
-    $this->assertTrue(\CRM_Core_Permission::checkMenuItem($items[self::SETTINGS]));
     $this->assertTrue(\CRM_Core_BAO_Navigation::checkPermission($this->findNavigationItem()));
-  }
-
-  private function renderPage(string $path): string {
-    $_GET = $_REQUEST = ['q' => $path, 'reset' => 1];
-    $_SERVER['REQUEST_URI'] = '/' . $path . '?reset=1';
-    ob_start();
-    try {
-      \CRM_Core_Invoke::invoke(explode('/', $path));
-    }
-    finally {
-      $html = ob_get_clean();
-    }
-    return $html;
   }
 
   /**

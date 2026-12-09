@@ -123,6 +123,22 @@ abstract class EcgcheckTestCase extends TestCase implements HeadlessInterface, T
   }
 
   /**
+   * Opens a page as the logged-in user and returns its HTML.
+   */
+  protected function renderPage(string $path): string {
+    $_GET = $_REQUEST = ['q' => $path, 'reset' => 1];
+    $_SERVER['REQUEST_URI'] = '/' . $path . '?reset=1';
+    ob_start();
+    try {
+      \CRM_Core_Invoke::invoke(explode('/', $path));
+    }
+    finally {
+      $html = ob_get_clean();
+    }
+    return $html;
+  }
+
+  /**
    * Logs in a new contact with the given permissions.
    */
   protected function loginWithPermissions(array $permissions): void {

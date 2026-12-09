@@ -30,36 +30,16 @@ class EcgcheckSettings {
     return 60 * 10;// sec
   }
 
-  public static function setApiKey($apiKey) {
-    if (!empty($apiKey)) {
-      EcgcheckSettings::setSettingValue('ecgcheck_api_key', $apiKey);
-    }
-  }
-
   public static function getApiBatchSize(): int {
     return EcgcheckSettings::getSettingValue('ecgcheck_api_batch_size');
-  }
-
-  public static function setApiBatchSize($apiBatchSize) {
-    if (!empty($apiBatchSize)) {
-      EcgcheckSettings::setSettingValue('ecgcheck_api_batch_size', $apiBatchSize);
-    }
   }
 
   public static function getCheckLiveTime(): int {
     return (int) EcgcheckSettings::getSettingValue('ecgcheck_check_live_time');
   }
 
-  public static function setCheckLiveTime($hours) {
-    EcgcheckSettings::setSettingValue('ecgcheck_check_live_time', $hours);
-  }
-
   public static function getJobBatchSize(): int {
     return (int) EcgcheckSettings::getSettingValue('ecgcheck_job_batch_size');
-  }
-
-  public static function setJobBatchSize($batchSize) {
-    EcgcheckSettings::setSettingValue('ecgcheck_job_batch_size', (int) $batchSize);
   }
 
   /**
@@ -85,23 +65,6 @@ class EcgcheckSettings {
     }
 
     return NULL;
-  }
-
-  /**
-   * @param $settingName
-   * @param $settingValue
-   * @return void
-   */
-  private static function setSettingValue($settingName, $settingValue) {
-    if (!in_array($settingName, EcgcheckSettings::getAvailableSettings())) {
-      return;
-    }
-
-    try {
-      Setting::set(FALSE)
-        ->addValue($settingName, $settingValue)
-        ->execute();
-    } catch (CRM_Core_Exception $e) {}
   }
 
   public static function getPendingStatusId(): int {
