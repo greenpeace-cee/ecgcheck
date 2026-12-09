@@ -34,8 +34,8 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   }
 
   /**
-   * Due emails are sent as SHA-512 hashes, with the key in a header. The API
-   * returns the hashes on the list.
+   * Due emails and their domains are sent as SHA-512 hashes, with the key in a
+   * header. The API returns the hashes on the list.
    */
   public function testRequest(): void {
     $this->createEmail('first@example.org');
@@ -50,7 +50,11 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     $this->assertSame(['test-key'], $request->getHeader('X-API-KEY'));
     $this->assertSame(['application/json'], $request->getHeader('Content-Type'));
     $this->assertSame([
-      'emails' => [hash('sha512', 'first@example.org'), hash('sha512', 'second@example.org')],
+      'emails' => [
+        hash('sha512', 'first@example.org'),
+        hash('sha512', 'second@example.org'),
+        hash('sha512', 'example.org'),
+      ],
       'contained' => TRUE,
       'hashed' => TRUE,
     ], json_decode($this->getRequestBodies()[0], TRUE));
@@ -106,6 +110,29 @@ class EcgCheckRunTest extends EcgcheckTestCase {
 
     $this->assertSame([[$emailId]], $this->getRequestedEmailIds());
     $this->assertSame(self::LISTED, $this->getCheckRow($emailId)['status']);
+  }
+
+  /**
+   * Whole domains can be on the list.
+   */
+  public function testListedDomain(): void {
+    $first = $this->createEmail('first@listed.example');
+    $second = $this->createEmail('second@listed.example');
+    $other = $this->createEmail('first@other.example');
+    $this->mockApi([$this->listedResponse(['listed.example'])]);
+
+    $this->runCheck();
+
+    $this->assertSame([
+      hash('sha512', 'first@listed.example'),
+      hash('sha512', 'second@listed.example'),
+      hash('sha512', 'first@other.example'),
+      hash('sha512', 'listed.example'),
+      hash('sha512', 'other.example'),
+    ], json_decode($this->getRequestBodies()[0], TRUE)['emails']);
+    $this->assertSame(self::LISTED, $this->getCheckRow($first)['status']);
+    $this->assertSame(self::LISTED, $this->getCheckRow($second)['status']);
+    $this->assertSame(self::NOT_LISTED, $this->getCheckRow($other)['status']);
   }
 
   public function liveTimeProvider(): array {
@@ -259,7 +286,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   }
 
   /**
-   * The email IDs of each request, from the hashes sent.
+   * The email IDs of each request, from the address hashes sent.
    *
    * @return int[][]
    */
@@ -270,9 +297,10 @@ class EcgCheckRunTest extends EcgcheckTestCase {
       $idsByHash[hash('sha512', mb_strtolower($dao->email))] = (int) $dao->id;
     }
     return array_map(function ($body) use ($idsByHash) {
+      $hashes = array_intersect(json_decode($body, TRUE)['emails'], array_keys($idsByHash));
       return array_map(function ($hash) use ($idsByHash) {
         return $idsByHash[$hash];
-      }, json_decode($body, TRUE)['emails']);
+      }, array_values($hashes));
     }, $this->getRequestBodies());
   }
 

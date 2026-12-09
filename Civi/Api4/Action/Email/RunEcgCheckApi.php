@@ -84,11 +84,16 @@ class RunEcgCheckApi extends AbstractAction {
     ]);
 
     while ($dao->fetch()) {
+      $email = mb_strtolower((string) $dao->email);
+      $at = strrpos($email, '@');
+      $domain = $at === FALSE ? '' : (string) substr($email, $at + 1);
       $preparedEmails[] = [
         'id' => $dao->id,
         'email' => $dao->email,
         'statusId' => $dao->status_id,
-        'hashedEmail' => hash('sha512', mb_strtolower($dao->email)),
+        'hashedEmail' => hash('sha512', $email),
+        // whole domains can be on the list
+        'hashedDomain' => $domain === '' ? NULL : hash('sha512', $domain),
       ];
     }
 
@@ -153,14 +158,13 @@ class RunEcgCheckApi extends AbstractAction {
   }
 
   private function prepareApiCallBody($emails) {
-    $hashedEmails = [];
-
-    foreach ($emails as $email) {
-      $hashedEmails[] = $email['hashedEmail'];
-    }
+    $hashedEmails = array_merge(
+      array_column($emails, 'hashedEmail'),
+      array_filter(array_column($emails, 'hashedDomain'))
+    );
 
     return json_encode([
-      'emails' => $hashedEmails,
+      'emails' => array_values(array_unique($hashedEmails)),
       'contained' => TRUE,
       'hashed' => TRUE,
     ]);
@@ -175,7 +179,9 @@ class RunEcgCheckApi extends AbstractAction {
     $notListedStatusId = EcgcheckSettings::getNotListedStatusId();
 
     foreach ($emails as $email) {
-      if (in_array($email['hashedEmail'], $listedEmails)) {
+      $isListed = in_array($email['hashedEmail'], $listedEmails, TRUE)
+        || ($email['hashedDomain'] !== NULL && in_array($email['hashedDomain'], $listedEmails, TRUE));
+      if ($isListed) {
         if ((int) $email['statusId'] !== $listedStatusId) {
           $listedEmailIds[] = $email['id'];
         }
