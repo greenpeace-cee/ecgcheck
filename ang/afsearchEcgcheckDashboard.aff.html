@@ -1,0 +1,13 @@
+<div af-fieldset="" af-title="Emails per status">
+  <crm-search-display-table search-name="ECG_Check_Status_Counts" display-name="ECG_Check_Status_Counts_Table"></crm-search-display-table>
+</div>
+<div af-fieldset="" af-title="Pending and failed emails">
+  <crm-search-display-table search-name="ECG_Check_Emails_To_Check" display-name="ECG_Check_Emails_To_Check_Table"></crm-search-display-table>
+</div>
+<div af-fieldset="" af-title="Scheduled job">
+  <crm-search-display-table search-name="ECG_Check_Job" display-name="ECG_Check_Job_Table"></crm-search-display-table>
+  <a class="btn btn-default" ng-href="{{:: crmUrl('civicrm/admin/setting/ecgcheck', {reset: 1}) }}">
+    <i class="crm-i fa-wrench" role="img" aria-hidden="true"></i>
+    {{:: ts('Settings') }}
+  </a>
+</div>

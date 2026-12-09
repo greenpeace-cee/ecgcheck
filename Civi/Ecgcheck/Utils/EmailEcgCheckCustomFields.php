@@ -2,68 +2,14 @@
 
 namespace Civi\Ecgcheck\Utils;
 
-use Civi\Api4\Email;
 use CRM_Core_DAO;
 
 class EmailEcgCheckCustomFields {
 
-  const CUSTOM_GROUP = 'ecg_check';
-  const CUSTOM_FIELD_LAST_CHECK = 'last_check';
-  const CUSTOM_FIELD_STATUS = 'status';
   const TABLE_NAME = 'civicrm_value_ecg_check';
 
-  public static function getAvailableStatuses(): array {
-    return ['pending', 'listed', 'not_listed', 'error'];
-  }
-
-  public static function getStatistic(): array {
-    $emails = Email::get(FALSE)
-      ->addSelect('COUNT(id) AS count', 'ecg_check.status:name AS status')
-      ->addGroupBy('ecg_check.status')
-      ->execute();
-
-    $emptyPseudoStatusName = 'is_null';
-    $allEmailsCount = 0;
-    $statisticData = [];
-    $existenceStatuses = [];
-
-    foreach ($emails as $email) {
-      $allEmailsCount += $email['count'];
-      $statusName = ($email['status'] === null) ? $emptyPseudoStatusName : $email['status'];
-      $statisticData[] = ['status' => $statusName, 'count' => $email['count']];
-      $existenceStatuses[] = $statusName;
-    }
-
-    foreach (array_merge(self::getAvailableStatuses(), [$emptyPseudoStatusName]) as $statusName) {
-      if (!in_array($statusName, $existenceStatuses)) {
-        $statisticData[] = [
-          'status' => $statusName,
-          'count' => 0,
-        ];
-      }
-    }
-
-    foreach ($statisticData as $key => $statisticItem) {
-      $statisticData[$key]['percent'] = round($statisticItem['count'] * 100 / $allEmailsCount, 3);
-      $statisticData[$key]['allEmailsCount'] = $allEmailsCount;
-    }
-
-    return $statisticData;
-  }
-
   public static function updateLastCheckDateToEmails($emailIds) {
-    if (empty($emailIds)) {
-      return;
-    }
-
-    $valuesSql = ' (' . implode(', NOW()), (', $emailIds) . ', NOW()) ';
-    $query = '
-        INSERT INTO ' . EmailEcgCheckCustomFields::TABLE_NAME . ' (entity_id, last_check)
-        VALUES ' . $valuesSql . '
-        ON DUPLICATE KEY UPDATE last_check = VALUES(last_check);
-    ';
-
-    CRM_Core_DAO::executeQuery($query, []);
+    self::writeColumn($emailIds, 'last_check', 'NOW()');
   }
 
   public static function markAsListedEmails($emailIds) {
@@ -83,20 +29,28 @@ class EmailEcgCheckCustomFields {
   }
 
   public static function setEmailStatusToEmails($emailIds, $statusId) {
-    if (empty($emailIds) || empty($statusId)) {
+    if (empty($statusId)) {
       return;
     }
+    self::writeColumn($emailIds, 'status', (string) (int) $statusId);
+  }
 
-    $valuesSql = ' (' . implode(', %1), (', $emailIds) . ', %1) ';
-    $query = '
-        INSERT INTO ' . EmailEcgCheckCustomFields::TABLE_NAME . ' (entity_id, status)
-        VALUES ' . $valuesSql . '
-        ON DUPLICATE KEY UPDATE status = VALUES(status);
-    ';
-
-    CRM_Core_DAO::executeQuery($query, [
-      1 => [$statusId, 'String'],
-    ]);
+  /**
+   * Sets a column of the check rows of existing emails, creating missing rows.
+   *
+   * INSERT ... SELECT, unlike a multi-row INSERT ... VALUES, doesn't use up an
+   * auto-increment ID for every row that already exists.
+   */
+  private static function writeColumn(array $emailIds, string $column, string $valueSql): void {
+    if (empty($emailIds)) {
+      return;
+    }
+    $ids = implode(',', array_map('intval', $emailIds));
+    CRM_Core_DAO::executeQuery('
+      INSERT INTO ' . self::TABLE_NAME . " (entity_id, $column)
+      SELECT id, $valueSql FROM civicrm_email WHERE id IN ($ids)
+      ON DUPLICATE KEY UPDATE $column = VALUES($column)
+    ");
   }
 
 }
