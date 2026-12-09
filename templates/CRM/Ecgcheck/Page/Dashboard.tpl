@@ -77,13 +77,13 @@
           <div class="ecgcheck__dashboard-item-content">
             <ul>
               <li>
-                <a target="_blank" href="{crmURL p='civicrm/admin/joblog' q="id={$scheduledJobId}&reset=1"}">Show Schedule job logs</a>
+                <a target="_blank" href="{crmURL p='civicrm/admin/joblog' q="id=$scheduledJobId&reset=1"}">Show Schedule job logs</a>
               </li>
               <li>
-                <a target="_blank" href="{crmURL p='civicrm/admin/job/edit' q="action=update&id={$scheduledJobId}&reset=1"}">Edit Schedule job</a>
+                <a target="_blank" href="{crmURL p='civicrm/admin/job/edit' q="action=update&id=$scheduledJobId&reset=1"}">Edit Schedule job</a>
               </li>
               <li>
-                <a target="_blank" href="{crmURL p='civicrm/admin/job/edit' q="action=view&id={$scheduledJobId}&reset=1"}">Execute Schedule job</a>
+                <a target="_blank" href="{crmURL p='civicrm/admin/job/edit' q="action=view&id=$scheduledJobId&reset=1"}">Execute Schedule job</a>
               </li>
               <li>
                 <a target="_blank" href="{$api4SearchEmailLink}">Search emails by API4</a>
