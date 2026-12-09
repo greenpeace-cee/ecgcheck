@@ -66,14 +66,16 @@ class RunEcgCheckApi extends AbstractScheduledJob {
       SELECT email.id AS id, email.email AS email, ecg.status AS status_id
       FROM civicrm_email AS email
       LEFT JOIN ' . EmailEcgCheckCustomFields::TABLE_NAME . ' AS ecg ON email.id = ecg.entity_id
-      WHERE
-        ecg.status IN (%1, %2)
-        OR ecg.status IS NULL
+      WHERE email.email <> \'\'
+        AND (
+          ecg.status IN (%1, %2)
+          OR ecg.status IS NULL
     ';
 
     if ($checkLiveTime !== 0) {
       $query .= ' OR ecg.last_check + INTERVAL %3 HOUR <= NOW() ';
     }
+    $query .= ')';
 
     // Expired emails oldest first: otherwise, when a run can't recheck all
     // of them, the same ones would come up again every time.

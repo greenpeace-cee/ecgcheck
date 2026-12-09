@@ -111,6 +111,21 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   }
 
   /**
+   * Emails without an address aren't sent.
+   */
+  public function testEmptyAddress(): void {
+    $empty = $this->createEmail('empty@example.org');
+    CRM_Core_DAO::executeQuery("UPDATE civicrm_email SET email = '' WHERE id = %1", [1 => [$empty, 'Integer']]);
+    $this->createEmail('first@example.org');
+    $this->mockApi([$this->listedResponse([])]);
+
+    $this->runCheck();
+
+    $this->assertSame([hash('sha512', 'first@example.org'), hash('sha512', 'example.org')], json_decode($this->getRequestBodies()[0], TRUE)['emails']);
+    $this->assertSame(self::PENDING, $this->getCheckRow($empty)['status']);
+  }
+
+  /**
    * Whole domains can be on the list.
    */
   public function testListedDomain(): void {
