@@ -91,6 +91,23 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     ], (array) $result);
   }
 
+  /**
+   * Addresses are lowercased before hashing, as the API requires. Core
+   * lowercases them on save, SQL doesn't.
+   */
+  public function testMixedCase(): void {
+    $emailId = $this->createEmail('mixed.case@example.org');
+    CRM_Core_DAO::executeQuery("UPDATE civicrm_email SET email = 'Mixed.Case@Example.ORG' WHERE id = %1", [
+      1 => [$emailId, 'Integer'],
+    ]);
+    $this->mockApi([$this->listedResponse(['mixed.case@example.org'])]);
+
+    $this->runCheck();
+
+    $this->assertSame([[$emailId]], $this->getRequestedEmailIds());
+    $this->assertSame(self::LISTED, $this->getCheckRow($emailId)['status']);
+  }
+
   public function liveTimeProvider(): array {
     return [
       '6 hours' => [6, ['unchecked', 'pending', 'error', 'listed, 7 hours ago', 'not listed, 7 hours ago']],
@@ -250,7 +267,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     $idsByHash = [];
     $dao = CRM_Core_DAO::executeQuery('SELECT id, email FROM civicrm_email');
     while ($dao->fetch()) {
-      $idsByHash[hash('sha512', $dao->email)] = (int) $dao->id;
+      $idsByHash[hash('sha512', mb_strtolower($dao->email))] = (int) $dao->id;
     }
     return array_map(function ($body) use ($idsByHash) {
       return array_map(function ($hash) use ($idsByHash) {

@@ -88,7 +88,7 @@ class RunEcgCheckApi extends AbstractAction {
         'id' => $dao->id,
         'email' => $dao->email,
         'statusId' => $dao->status_id,
-        'hashedEmail' => hash("sha512", $dao->email),
+        'hashedEmail' => hash('sha512', mb_strtolower($dao->email)),
       ];
     }
 
