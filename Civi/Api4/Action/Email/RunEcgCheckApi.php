@@ -30,6 +30,18 @@ class RunEcgCheckApi extends AbstractScheduledJob {
   private $logs = [];
 
   /**
+   * Messages of failed requests.
+   *
+   * @var string[]
+   */
+  private $errors = [];
+
+  /**
+   * @var int
+   */
+  private $errorEmailCount = 0;
+
+  /**
    * Sets the Guzzle client used to call the ECG API (for tests).
    */
   public static function setHttpClient(?ClientInterface $client): void {
@@ -56,6 +68,13 @@ class RunEcgCheckApi extends AbstractScheduledJob {
       'checkLiveTime' => EcgcheckSettings::getCheckLiveTime(),
       'logs' => $this->logs,
     ];
+
+    // A failed job shows up in the job log and core's status check. The
+    // message leaves out the email IDs: it also goes to the error log.
+    if ($this->errors) {
+      throw new \CRM_Core_Exception(sprintf('%d of %d API requests failed (emails marked as error: %d). %s',
+        count($this->errors), count($emailsBatches), $this->errorEmailCount, implode(' ', $this->errors)));
+    }
   }
 
   private function findEmails(): array {
@@ -110,9 +129,11 @@ class RunEcgCheckApi extends AbstractScheduledJob {
     return array_chunk($emails, $this->apiBatchSize);
   }
 
-  private function callApi($emails) {
+  /**
+   * Checks a batch of emails and stores the results.
+   */
+  private function callApi($emails): void {
     $apiCallBody = $this->prepareApiCallBody($emails);
-    $allEmailIds = array_column($emails, 'id');
     $client = \Civi::$statics[__CLASS__]['httpClient'] ?? new Client();
 
     try {
@@ -127,10 +148,7 @@ class RunEcgCheckApi extends AbstractScheduledJob {
       ]);
     }
     catch (GuzzleException $e) {
-      EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = 'Failed to call the API: ' . $e->getMessage();
-      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
-
+      $this->fail($emails, 'Failed to call the API: ' . $e->getMessage());
       return;
     }
 
@@ -138,32 +156,40 @@ class RunEcgCheckApi extends AbstractScheduledJob {
     $body = (string) $response->getBody();
 
     if ($status !== 200) {
-      EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = 'The API answered with HTTP status ' . $status . '. Response:' . $body;
-      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
-
+      $this->fail($emails, 'The API answered with HTTP status ' . $status . '. Response:' . $this->shorten($body));
       return;
     }
 
     $apiResult = json_decode($body, TRUE);
 
     if (json_last_error() !== JSON_ERROR_NONE) {
-      EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = 'Failed to fetch emails from API. Wrong JSON structure. Response:' . $body;
-      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
-
+      $this->fail($emails, 'Failed to fetch emails from API. Wrong JSON structure. Response:' . $this->shorten($body));
       return;
     }
 
     if (!isset($apiResult['emails']) || !is_array($apiResult['emails'])) {
-      EmailEcgCheckCustomFields::markAsErrorEmails($allEmailIds);
-      $this->logs[] = 'Failed to fetch emails from API. No "emails" list in the response. Response:' . $body;
-      $this->logs[] = 'Mark as "error" email ids:' . implode(',', $allEmailIds);
-
+      $this->fail($emails, 'Failed to fetch emails from API. No "emails" list in the response. Response:' . $this->shorten($body));
       return;
     }
 
     $this->handleApiResult($apiResult, $emails);
+  }
+
+  /**
+   * Marks the emails of a failed request as errors (unless their address
+   * changed meanwhile) and logs the error.
+   */
+  private function fail(array $emails, string $message): void {
+    $emailIds = array_column($this->skipChangedEmails($emails), 'id');
+    EmailEcgCheckCustomFields::markAsErrorEmails($emailIds);
+    $this->logs[] = $message;
+    $this->logs[] = 'Mark as "error" email ids:' . implode(',', $emailIds);
+    $this->errors[] = $message;
+    $this->errorEmailCount += count($emailIds);
+  }
+
+  private function shorten(string $text): string {
+    return mb_strlen($text) > 500 ? mb_substr($text, 0, 500) . '…' : $text;
   }
 
   private function prepareApiCallBody($emails) {
@@ -213,8 +239,10 @@ class RunEcgCheckApi extends AbstractScheduledJob {
       $this->logs[] = 'Mark as not listed email ids:' . implode(',', $notListedEmailIds);
     }
 
-    EmailEcgCheckCustomFields::updateLastCheckDateToEmails($allEmailIds);
-    $this->logs[] = 'Update last check date for email ids:' . implode(',', $allEmailIds);
+    if ($allEmailIds) {
+      EmailEcgCheckCustomFields::updateLastCheckDateToEmails($allEmailIds);
+      $this->logs[] = 'Update last check date for email ids:' . implode(',', $allEmailIds);
+    }
   }
 
   /**

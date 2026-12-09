@@ -38,7 +38,8 @@ the number of emails per status, the pending and failed emails, and the schedule
 
 New emails and emails whose address changes become "pending". The scheduled job checks unchecked, pending and failed
 emails first, then those whose last check is older than the configured number of hours. It sends SHA-512 hashes of
-each address and of its domain, since whole domains can be on the list.
+each address and of its domain, since whole domains can be on the list. If a request fails (for example with a wrong
+API key), its emails get the status "error" and are checked again in the next run, and the job run is logged as failed.
 
 ## Entities and APIs
 
@@ -46,6 +47,7 @@ each address and of its domain, since whole domains can be on the list.
   `ecg_check_status`: `pending`, `error`, `listed`, `not_listed`) and `last_check`. In API4: `ecg_check.status`,
   `ecg_check.last_check` on `Email`.
 * API4 action `Email.runEcgCheckApi` runs one check (used by the scheduled job). Optional parameter: `apiBatchSize`.
+  After a run with failed requests it throws an error.
 
 ## Development
 

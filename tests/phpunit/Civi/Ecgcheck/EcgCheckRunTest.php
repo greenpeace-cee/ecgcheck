@@ -135,6 +135,33 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   }
 
   /**
+   * The same when the request fails: the changed email isn't marked as an
+   * error.
+   */
+  public function testAddressChangedDuringFailedCheck(): void {
+    $changed = $this->createEmail('old@example.org');
+    $other = $this->createEmail('other@example.org');
+    $this->mockApi([
+      function () use ($changed) {
+        Email::update(FALSE)
+          ->addWhere('id', '=', $changed)
+          ->addValue('email', 'new@example.org')
+          ->execute();
+        return new Response(500, [], '');
+      },
+    ]);
+
+    try {
+      $this->runCheck();
+    }
+    catch (\CRM_Core_Exception $e) {
+    }
+
+    $this->assertSame(self::PENDING, $this->getCheckRow($changed)['status']);
+    $this->assertSame(self::ERROR, $this->getCheckRow($other)['status']);
+  }
+
+  /**
    * Emails without an address aren't sent.
    */
   public function testEmptyAddress(): void {
@@ -278,6 +305,10 @@ class EcgCheckRunTest extends EcgcheckTestCase {
         new Response(400, [], ''),
         'The API answered with HTTP status 400. Response:',
       ],
+      'long error page' => [
+        new Response(503, [], str_repeat('x', 2000)),
+        'The API answered with HTTP status 503. Response:' . str_repeat('x', 500) . '…',
+      ],
       'server error with a result' => [
         new Response(500, $json, '{"emails":[]}'),
         'The API answered with HTTP status 500. Response:{"emails":[]}',
@@ -299,7 +330,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
 
   /**
    * A failed request marks its emails as errors and keeps their last check
-   * date. Later batches are still checked.
+   * date. Later batches are still checked; then the run fails.
    *
    * @dataProvider errorProvider
    */
@@ -311,11 +342,17 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     $this->setCheckRow($checked, self::PENDING, "'2026-01-03 03:04:05'");
     $this->mockApi([$response, $this->listedResponse([])]);
 
-    $result = $this->runCheck();
+    $error = NULL;
+    try {
+      $this->runCheck();
+    }
+    catch (\CRM_Core_Exception $e) {
+      $error = $e->getMessage();
+    }
 
+    $this->assertSame("1 of 2 API requests failed (emails marked as error: 1). $message", $error);
     $this->assertSame(['status' => self::ERROR, 'last_check' => '2026-01-02 03:04:05'], $this->getCheckRow($failed));
     $this->assertSame(self::NOT_LISTED, $this->getCheckRow($checked)['status']);
-    $this->assertSame([$message, "Mark as \"error\" email ids:$failed"], array_slice($result['values']['logs'], 0, 2));
   }
 
   /**
@@ -324,19 +361,39 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   public function testScheduledJob(): void {
     $emailId = $this->createEmail('job@example.org');
     $this->mockApi([$this->listedResponse(['job@example.org'])]);
+
+    $log = $this->runJob();
+
+    $this->assertSame(self::LISTED, $this->getCheckRow($emailId)['status']);
+    $this->assertStringStartsWith('Finished execution of run_ecg_check_api_job with result: Success', $log);
+    $this->assertStringContainsString("Mark as listed email ids:$emailId", $log);
+  }
+
+  /**
+   * A run with failed requests is a failed job, with the errors in its log.
+   */
+  public function testScheduledJobFailure(): void {
+    $emailId = $this->createEmail('job@example.org');
+    $this->mockApi([new Response(401, [], '')]);
+
+    $log = $this->runJob();
+
+    $this->assertSame(self::ERROR, $this->getCheckRow($emailId)['status']);
+    $this->assertStringStartsWith('Finished execution of run_ecg_check_api_job with result: Failure, Error message: 1 of 1 API requests failed (emails marked as error: 1). The API answered with HTTP status 401.', $log);
+  }
+
+  /**
+   * Runs the managed scheduled job and returns its last log message.
+   */
+  private function runJob(): string {
     $jobId = Job::get(FALSE)
       ->addWhere('name', '=', 'run_ecg_check_api_job')
       ->execute()
       ->single()['id'];
-
     (new \CRM_Core_JobManager())->executeJobById($jobId);
-
-    $this->assertSame(self::LISTED, $this->getCheckRow($emailId)['status']);
-    $log = CRM_Core_DAO::singleValueQuery('SELECT description FROM civicrm_job_log WHERE job_id = %1 ORDER BY id DESC LIMIT 1', [
+    return (string) CRM_Core_DAO::singleValueQuery('SELECT description FROM civicrm_job_log WHERE job_id = %1 ORDER BY id DESC LIMIT 1', [
       1 => [$jobId, 'Integer'],
     ]);
-    $this->assertStringStartsWith('Finished execution of run_ecg_check_api_job with result: Success', $log);
-    $this->assertStringContainsString("Mark as listed email ids:$emailId", $log);
   }
 
   private function getAutoIncrement(): int {
