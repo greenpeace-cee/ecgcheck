@@ -2,22 +2,12 @@
 
 namespace Civi\Ecgcheck\Utils;
 
-use Civi\Api4\Job;
 use Civi\Api4\OptionValue;
 
 class EcgcheckSettings {
 
   public static function getApiKey(): string {
     return (string) \Civi::settings()->get('ecgcheck_api_key');
-  }
-
-  public static function getMainScheduledJobId(): int {
-    $job = Job::get(FALSE)
-      ->addWhere('name', '=', 'run_ecg_check_api_job')
-      ->execute()
-      ->first();
-
-    return $job['id'];
   }
 
   /**
