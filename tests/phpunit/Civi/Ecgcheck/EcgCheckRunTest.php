@@ -58,7 +58,7 @@ class EcgCheckRunTest extends EcgcheckTestCase {
       'contained' => TRUE,
       'hashed' => TRUE,
     ], json_decode($this->getRequestBodies()[0], TRUE));
-    $this->assertEquals(600, $this->getContainer()[0]['options']['timeout']);
+    $this->assertSame(600, $this->getContainer()[0]['options']['timeout']);
   }
 
   /**
