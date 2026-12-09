@@ -34,7 +34,8 @@ class EcgCheckRunTest extends EcgcheckTestCase {
   }
 
   /**
-   * Due emails are sent as SHA-512 hashes, with the key in a header.
+   * Due emails are sent as SHA-512 hashes, with the key in a header. The API
+   * returns the hashes on the list.
    */
   public function testRequest(): void {
     $this->createEmail('first@example.org');
@@ -50,8 +51,8 @@ class EcgCheckRunTest extends EcgcheckTestCase {
     $this->assertSame(['application/json'], $request->getHeader('Content-Type'));
     $this->assertSame([
       'emails' => [hash('sha512', 'first@example.org'), hash('sha512', 'second@example.org')],
-      'contained' => 'boolean',
-      'hashed' => 'boolean',
+      'contained' => TRUE,
+      'hashed' => TRUE,
     ], json_decode($this->getRequestBodies()[0], TRUE));
     $this->assertEquals(600, $this->getContainer()[0]['options']['timeout']);
   }

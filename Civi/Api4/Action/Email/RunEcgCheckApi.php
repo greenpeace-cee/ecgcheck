@@ -161,8 +161,8 @@ class RunEcgCheckApi extends AbstractAction {
 
     return json_encode([
       'emails' => $hashedEmails,
-      "contained" => "boolean",
-      "hashed" => "boolean"
+      'contained' => TRUE,
+      'hashed' => TRUE,
     ]);
   }
 
